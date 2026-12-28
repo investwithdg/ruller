@@ -8,6 +8,7 @@ import {
   ScrollView,
   Alert,
 } from "react-native";
+import * as Linking from "expo-linking";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../lib/auth-context";
 import {
@@ -19,7 +20,12 @@ import {
 } from "../lib/brand-config";
 import { calculateDeliveryQuote } from "../lib/pricing-engine";
 import { getGoogleMapsStatus } from "../lib/google-maps";
-import { type CrmAdapterMode } from "../lib/ops-data-portability";
+import {
+  fetchHubSpotConnectionStatus,
+  getHubSpotOAuthStartUrl,
+  pullHubSpotClientsCsv,
+  type CrmAdapterMode,
+} from "../lib/ops-data-portability";
 
 interface OnboardingWizardModalProps {
   visible: boolean;
@@ -158,6 +164,17 @@ export function OnboardingWizardModal({
   const [hubspotToken, setHubspotToken] = useState(
     crmSettings.hubspotPrivateAppToken || ""
   );
+  const [hubspotConnected, setHubspotConnected] = useState(
+    Boolean(crmSettings.hubspotConnected)
+  );
+  const [hubspotDomain, setHubspotDomain] = useState(
+    crmSettings.hubspotHubDomain || ""
+  );
+  const [replyToEmail, setReplyToEmail] = useState(
+    crmSettings.notificationReplyToEmail || brandConfig.supportEmail || ""
+  );
+  const [showAdvancedToken, setShowAdvancedToken] = useState(false);
+  const [syncingHubSpot, setSyncingHubSpot] = useState(false);
   const [webhookUrl, setWebhookUrl] = useState(crmSettings.webhookUrl || "");
 
   const [inviteDriverName, setInviteDriverName] = useState("Marcus Vance");
@@ -243,16 +260,71 @@ export function OnboardingWizardModal({
     setStep(3);
   }
 
+  async function handleConnectHubSpotOAuth() {
+    const returnUrl = Linking.createURL("hubspot-connected");
+    const oauthUrl = getHubSpotOAuthStartUrl(brandConfig.tenantSlug, returnUrl);
+    await Linking.openURL(oauthUrl);
+  }
+
+  async function handleVerifyAndSyncHubSpot() {
+    setSyncingHubSpot(true);
+    try {
+      const status = await fetchHubSpotConnectionStatus(brandConfig.tenantSlug);
+      if (status?.connected) {
+        setHubspotConnected(true);
+        setHubspotDomain(status.hubDomain || "");
+      }
+
+      const pulled = await pullHubSpotClientsCsv({
+        tenantSlug: brandConfig.tenantSlug,
+        privateAppToken: hubspotToken.trim() || undefined,
+      });
+
+      if (pulled.ok) {
+        setHubspotConnected(true);
+        if (pulled.hubDomain) setHubspotDomain(pulled.hubDomain);
+        await updateCrmSettings({
+          mode: "hubspot_deals",
+          hubspotConnected: true,
+          hubspotHubDomain: pulled.hubDomain || hubspotDomain,
+          hubspotPrivateAppToken: hubspotToken.trim(),
+          hubspotPipelineId: "default",
+          notificationReplyToEmail: replyToEmail.trim(),
+          webhookUrl: webhookUrl.trim(),
+          autoSyncOnDelivered: true,
+          lastSyncStatus: `Synced ${pulled.contactsCount} contacts · ${pulled.companiesCount} companies`,
+        });
+        Alert.alert(
+          "HubSpot Connected!",
+          `Pulled ${pulled.contactsCount} contacts and ${pulled.companiesCount} companies from ${pulled.hubDomain || "HubSpot"}. Live orders will now auto-sync Deals without duplicates.`
+        );
+      } else {
+        Alert.alert(
+          "Not Connected Yet",
+          pulled.error ||
+            'Tap "Connect HubSpot (1-Click)" first, approve access in HubSpot, then tap Sync.'
+        );
+      }
+    } finally {
+      setSyncingHubSpot(false);
+    }
+  }
+
   async function handleSaveStep3() {
     await updateCrmSettings({
       mode: crmMode,
+      hubspotConnected,
+      hubspotHubDomain: hubspotDomain,
       hubspotPrivateAppToken: hubspotToken.trim(),
       hubspotPipelineId: "default",
+      notificationReplyToEmail: replyToEmail.trim(),
       webhookUrl: webhookUrl.trim(),
       autoSyncOnDelivered: true,
       lastSyncStatus:
         crmMode === "hubspot_deals"
-          ? "HubSpot 4-Stage Auto-Mirror Active"
+          ? hubspotConnected
+            ? `HubSpot OAuth Connected (${hubspotDomain || "Live"})`
+            : "HubSpot 4-Stage Auto-Mirror Ready"
           : crmMode === "csv_only"
             ? "Spreadsheet Sync Active"
             : "Webhook Sync Active",
@@ -808,20 +880,94 @@ export function OnboardingWizardModal({
 
                     {crmMode === "hubspot_deals" ? (
                       <View className="bg-[#F4F4F5] rounded-2xl p-3.5 gap-2.5">
-                        <Text className="text-xs font-bold text-[#09090B]">
-                          1-Click HubSpot Deal Pipeline Sync
+                        <View className="flex-row items-center justify-between">
+                          <Text className="text-xs font-bold text-[#09090B]">
+                            1-Click HubSpot Connect (Zero API Keys)
+                          </Text>
+                          <View
+                            className={`px-2 py-0.5 rounded-full ${
+                              hubspotConnected ? "bg-emerald-100" : "bg-white"
+                            }`}
+                          >
+                            <Text
+                              className={`text-[10px] font-bold ${
+                                hubspotConnected
+                                  ? "text-emerald-800"
+                                  : "text-[#52525B]"
+                              }`}
+                            >
+                              {hubspotConnected
+                                ? hubspotDomain || "Connected"
+                                : "OAuth 2.0"}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text className="text-[11px] text-[#71717A] leading-4">
+                          Log into your HubSpot in 2 taps. Rüller pulls your Contacts & Companies in and updates 1 Deal per delivery from Dispatch → Signed POD.
                         </Text>
-                        <Text className="text-[11px] text-[#71717A]">
-                          Automatically mirrors: 1. Order → Deal · 2. Driver Assigned · 3. In-Transit Status · 4. Signed POD Closes Deal.
-                        </Text>
-                        <TextInput
-                          value={hubspotToken}
-                          onChangeText={setHubspotToken}
-                          autoCapitalize="none"
-                          placeholder="HubSpot Private App Token (pat-na1-...)"
-                          placeholderTextColor="#A1A1AA"
-                          className="bg-white rounded-xl px-3.5 py-2.5 text-xs font-medium text-[#09090B]"
-                        />
+
+                        <View className="flex-row gap-2">
+                          <Pressable
+                            onPress={handleConnectHubSpotOAuth}
+                            style={{ backgroundColor: "#FF7A59" }}
+                            className="flex-1 py-2.5 px-3 rounded-xl flex-row items-center justify-center gap-1.5 active:opacity-85"
+                          >
+                            <Ionicons name="link-outline" size={14} color="#FFFFFF" />
+                            <Text className="text-xs font-bold text-white">
+                              {hubspotConnected
+                                ? "Reconnect HubSpot"
+                                : "Connect HubSpot"}
+                            </Text>
+                          </Pressable>
+
+                          <Pressable
+                            onPress={handleVerifyAndSyncHubSpot}
+                            disabled={syncingHubSpot}
+                            className="bg-[#09090B] py-2.5 px-3 rounded-xl flex-row items-center justify-center gap-1.5 active:opacity-85"
+                          >
+                            <Ionicons name="sync-outline" size={14} color="#FFFFFF" />
+                            <Text className="text-xs font-bold text-white">
+                              {syncingHubSpot ? "Syncing..." : "Pull Contacts"}
+                            </Text>
+                          </Pressable>
+                        </View>
+
+                        <View className="gap-1 pt-1">
+                          <Text className="text-[11px] font-bold text-[#09090B]">
+                            Your Dispatch Email (Customer Replies Go Here)
+                          </Text>
+                          <TextInput
+                            value={replyToEmail}
+                            onChangeText={setReplyToEmail}
+                            autoCapitalize="none"
+                            keyboardType="email-address"
+                            placeholder="dispatch@yourcompany.com"
+                            placeholderTextColor="#A1A1AA"
+                            className="bg-white rounded-xl px-3.5 py-2.5 text-xs font-medium text-[#09090B]"
+                          />
+                        </View>
+
+                        <Pressable
+                          onPress={() => setShowAdvancedToken((prev) => !prev)}
+                          className="pt-0.5"
+                        >
+                          <Text className="text-[11px] font-semibold text-[#71717A]">
+                            {showAdvancedToken
+                              ? "▾ Hide Advanced Private App Token"
+                              : "▸ Advanced: Use Private App Token Instead"}
+                          </Text>
+                        </Pressable>
+
+                        {showAdvancedToken ? (
+                          <TextInput
+                            value={hubspotToken}
+                            onChangeText={setHubspotToken}
+                            autoCapitalize="none"
+                            placeholder="HubSpot Private App Token (pat-na1-...)"
+                            placeholderTextColor="#A1A1AA"
+                            className="bg-white rounded-xl px-3.5 py-2.5 text-xs font-medium text-[#09090B]"
+                          />
+                        ) : null}
                       </View>
                     ) : (
                       <View className="bg-[#F4F4F5] rounded-2xl p-3.5 gap-2">

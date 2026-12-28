@@ -7,6 +7,7 @@ import {
   ScrollView,
   Alert,
 } from "react-native";
+import * as Linking from "expo-linking";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../../lib/auth-context";
@@ -22,9 +23,12 @@ import {
 import { getGoogleMapsStatus } from "../../lib/google-maps";
 import {
   SAMPLE_CSV_TEMPLATES,
+  fetchHubSpotConnectionStatus,
+  getHubSpotOAuthStartUrl,
   parseImportedClients,
   parseImportedDrivers,
   parseImportedOrders,
+  pullHubSpotClientsCsv,
   type CrmAdapterMode,
   type OpsImportDatasetType,
 } from "../../lib/ops-data-portability";
@@ -65,6 +69,18 @@ export default function AdminScreen() {
   const [hubspotToken, setHubspotToken] = useState<string>(
     crmSettings.hubspotPrivateAppToken || ""
   );
+  const [hubspotConnected, setHubspotConnected] = useState<boolean>(
+    Boolean(crmSettings.hubspotConnected)
+  );
+  const [hubspotDomain, setHubspotDomain] = useState<string>(
+    crmSettings.hubspotHubDomain || ""
+  );
+  const [replyToEmail, setReplyToEmail] = useState<string>(
+    crmSettings.notificationReplyToEmail || brandConfig.supportEmail || ""
+  );
+  const [showAdvancedHubSpotToken, setShowAdvancedHubSpotToken] =
+    useState<boolean>(false);
+  const [syncingHubSpot, setSyncingHubSpot] = useState<boolean>(false);
   const [crmWebhookUrl, setCrmWebhookUrl] = useState<string>(crmSettings.webhookUrl);
   const mapsStatus = getGoogleMapsStatus();
 
@@ -639,30 +655,133 @@ export default function AdminScreen() {
                       HubSpot CRM Pipeline
                     </Text>
                     <Text className="text-[11px] text-[#71717A]">
-                      Auto-mirrors Deals → Dispatch → Signed POD
+                      1-Click OAuth · Pulls Contacts & Mirrors Deals
                     </Text>
                   </View>
                 </View>
                 <View className="bg-emerald-100 px-2.5 py-1 rounded-full">
                   <Text className="text-[10px] font-bold text-emerald-800">
-                    2-Way Ready
+                    {hubspotConnected
+                      ? hubspotDomain || "Connected"
+                      : "1-Click OAuth"}
                   </Text>
                 </View>
               </View>
 
-              <TextInput
-                value={hubspotToken}
-                onChangeText={setHubspotToken}
-                autoCapitalize="none"
-                placeholder="Paste HubSpot Private App Token (pat-na1-...)"
-                placeholderTextColor="#A1A1AA"
-                className="bg-white rounded-xl px-3.5 py-2.5 text-xs font-medium text-[#09090B]"
-              />
+              <View className="flex-row gap-2">
+                <Pressable
+                  onPress={async () => {
+                    const returnUrl = Linking.createURL("hubspot-connected");
+                    const oauthUrl = getHubSpotOAuthStartUrl(
+                      brandConfig.tenantSlug,
+                      returnUrl
+                    );
+                    await Linking.openURL(oauthUrl);
+                  }}
+                  style={{ backgroundColor: "#FF7A59" }}
+                  className="flex-1 h-11 rounded-xl flex-row items-center justify-center gap-1.5"
+                >
+                  <Ionicons name="link-outline" size={15} color="#FFFFFF" />
+                  <Text className="text-xs font-bold text-white">
+                    {hubspotConnected ? "Reconnect HubSpot" : "Connect HubSpot"}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={async () => {
+                    setSyncingHubSpot(true);
+                    try {
+                      const status = await fetchHubSpotConnectionStatus(
+                        brandConfig.tenantSlug
+                      );
+                      if (status?.connected) {
+                        setHubspotConnected(true);
+                        setHubspotDomain(status.hubDomain || "");
+                      }
+                      const pulled = await pullHubSpotClientsCsv({
+                        tenantSlug: brandConfig.tenantSlug,
+                        privateAppToken: hubspotToken.trim() || undefined,
+                      });
+                      if (pulled.ok && pulled.csv) {
+                        const res = await importOpsDataset("clients", pulled.csv);
+                        setHubspotConnected(true);
+                        if (pulled.hubDomain) setHubspotDomain(pulled.hubDomain);
+                        await updateCrmSettings({
+                          mode: "hubspot_deals",
+                          hubspotConnected: true,
+                          hubspotHubDomain: pulled.hubDomain || hubspotDomain,
+                          hubspotPrivateAppToken: hubspotToken.trim(),
+                          hubspotPipelineId: "default",
+                          notificationReplyToEmail: replyToEmail.trim(),
+                          webhookUrl: crmWebhookUrl.trim(),
+                          autoSyncOnDelivered: true,
+                          lastSyncStatus: `Synced ${pulled.contactsCount} contacts`,
+                        });
+                        Alert.alert(
+                          "HubSpot Contacts Synced",
+                          `${res.message} (${pulled.contactsCount} contacts, ${pulled.companiesCount} companies from ${pulled.hubDomain || "HubSpot"}).`
+                        );
+                      } else {
+                        Alert.alert(
+                          "Connect HubSpot First",
+                          pulled.error ||
+                            'Tap "Connect HubSpot", approve access, then tap Pull Contacts.'
+                        );
+                      }
+                    } finally {
+                      setSyncingHubSpot(false);
+                    }
+                  }}
+                  disabled={syncingHubSpot}
+                  className="bg-[#09090B] px-3.5 h-11 rounded-xl flex-row items-center justify-center gap-1.5"
+                >
+                  <Ionicons name="sync-outline" size={15} color="#FFFFFF" />
+                  <Text className="text-xs font-bold text-white">
+                    {syncingHubSpot ? "Syncing..." : "Pull Contacts"}
+                  </Text>
+                </Pressable>
+              </View>
+
+              <View className="gap-1">
+                <Text className="text-[11px] font-bold text-[#09090B]">
+                  Notification Email (Customer Replies Land Here)
+                </Text>
+                <TextInput
+                  value={replyToEmail}
+                  onChangeText={setReplyToEmail}
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  placeholder="tekiah@preferredsolutionstransport.com"
+                  placeholderTextColor="#A1A1AA"
+                  className="bg-white rounded-xl px-3.5 py-2.5 text-xs font-medium text-[#09090B]"
+                />
+              </View>
+
+              <Pressable
+                onPress={() => setShowAdvancedHubSpotToken((v) => !v)}
+              >
+                <Text className="text-[11px] font-semibold text-[#71717A]">
+                  {showAdvancedHubSpotToken
+                    ? "▾ Hide Advanced Private App Token"
+                    : "▸ Advanced: Use Private App Token Instead"}
+                </Text>
+              </Pressable>
+
+              {showAdvancedHubSpotToken ? (
+                <TextInput
+                  value={hubspotToken}
+                  onChangeText={setHubspotToken}
+                  autoCapitalize="none"
+                  placeholder="Paste HubSpot Private App Token (pat-na1-...)"
+                  placeholderTextColor="#A1A1AA"
+                  className="bg-white rounded-xl px-3.5 py-2.5 text-xs font-medium text-[#09090B]"
+                />
+              ) : null}
 
               {/* Visual Staged Deals Ready to Pull */}
               <View className="bg-white rounded-xl p-3 gap-2">
                 <Text className="text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
-                  Staged Deals Ready to Dispatch
+                  Sample Staged Deals (Demo Queue)
                 </Text>
                 {parseImportedOrders(SAMPLE_CSV_TEMPLATES.orders).map((deal) => (
                   <View
@@ -694,8 +813,11 @@ export default function AdminScreen() {
                 onPress={async () => {
                   await updateCrmSettings({
                     mode: "hubspot_deals",
+                    hubspotConnected,
+                    hubspotHubDomain: hubspotDomain,
                     hubspotPrivateAppToken: hubspotToken.trim(),
                     hubspotPipelineId: "default",
+                    notificationReplyToEmail: replyToEmail.trim(),
                     webhookUrl: crmWebhookUrl.trim(),
                     autoSyncOnDelivered: true,
                     lastSyncStatus: "Synced",
@@ -706,7 +828,7 @@ export default function AdminScreen() {
                   );
                   Alert.alert(
                     "HubSpot Deals Synced",
-                    `${res.message} Completed PODs will automatically close the matching HubSpot deals.`
+                    `${res.message} Completed PODs will automatically update the matching HubSpot deals.`
                   );
                 }}
                 style={{ backgroundColor: brandConfig.theme.primary }}
@@ -714,7 +836,7 @@ export default function AdminScreen() {
               >
                 <Ionicons name="sync-outline" size={15} color="#FFFFFF" />
                 <Text className="text-xs font-bold text-white">
-                  Sync 2 Open Deals into Dispatch Queue
+                  Load 2 Sample Deals into Dispatch Queue
                 </Text>
               </Pressable>
             </View>

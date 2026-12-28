@@ -41,13 +41,144 @@ export interface ImportedClientRow {
   role: "recipient";
 }
 
+export const RULLER_API_BASE_URL = (
+  process.env.EXPO_PUBLIC_API_BASE_URL ||
+  "https://preferredsolutionstransport-investwithdgs-projects.vercel.app"
+).replace(/\/+$/, "");
+
 export interface CrmConnectorSettings {
   mode: CrmAdapterMode;
+  hubspotConnected?: boolean;
+  hubspotHubDomain?: string;
   hubspotPrivateAppToken?: string;
   hubspotPipelineId?: string;
+  notificationReplyToEmail?: string;
   webhookUrl: string;
   autoSyncOnDelivered: boolean;
   lastSyncStatus?: string;
+}
+
+export interface HubSpotStatusResponse {
+  configured: boolean;
+  connected: boolean;
+  tenantSlug: string;
+  hubId: string | null;
+  hubDomain: string | null;
+  connectedEmail: string | null;
+  notificationReplyTo: string | null;
+  connectedAt: string | null;
+}
+
+export function getHubSpotOAuthStartUrl(
+  tenantSlug: string,
+  returnUrl?: string
+): string {
+  const params = new URLSearchParams({
+    tenant: tenantSlug || "preferred-solutions-transport",
+  });
+  if (returnUrl) {
+    params.set("return_url", returnUrl);
+  }
+  return `${RULLER_API_BASE_URL}/api/hubspot/oauth/start?${params.toString()}`;
+}
+
+export async function fetchHubSpotConnectionStatus(
+  tenantSlug: string
+): Promise<HubSpotStatusResponse | null> {
+  try {
+    const res = await fetch(
+      `${RULLER_API_BASE_URL}/api/hubspot/status?tenant=${encodeURIComponent(
+        tenantSlug || "preferred-solutions-transport"
+      )}`
+    );
+    if (!res.ok) return null;
+    return (await res.json()) as HubSpotStatusResponse;
+  } catch {
+    return null;
+  }
+}
+
+export async function pullHubSpotClientsCsv(params: {
+  tenantSlug: string;
+  privateAppToken?: string;
+}): Promise<{
+  ok: boolean;
+  csv: string;
+  contactsCount: number;
+  companiesCount: number;
+  hubDomain: string | null;
+  error?: string;
+}> {
+  try {
+    const res = await fetch(`${RULLER_API_BASE_URL}/api/hubspot/sync-contacts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        tenantSlug: params.tenantSlug || "preferred-solutions-transport",
+        privateAppToken: params.privateAppToken?.trim() || undefined,
+      }),
+    });
+    const json = (await res.json()) as {
+      ok?: boolean;
+      error?: string;
+      hubDomain?: string | null;
+      contactsCount?: number;
+      companiesCount?: number;
+      clients?: { name: string; email: string; phone: string }[];
+    };
+
+    if (!res.ok || !json.ok) {
+      return {
+        ok: false,
+        csv: "",
+        contactsCount: 0,
+        companiesCount: 0,
+        hubDomain: null,
+        error: json.error || "Could not pull contacts from HubSpot.",
+      };
+    }
+
+    const rows = json.clients || [];
+    const escape = (val: string) => {
+      const s = String(val ?? "");
+      return s.includes(",") || s.includes('"')
+        ? `"${s.replace(/"/g, '""')}"`
+        : s;
+    };
+    const csv = [
+      "name,email,phone",
+      ...rows.map((r) => [escape(r.name), escape(r.email), escape(r.phone)].join(",")),
+    ].join("\n");
+
+    return {
+      ok: true,
+      csv,
+      contactsCount: json.contactsCount || 0,
+      companiesCount: json.companiesCount || 0,
+      hubDomain: json.hubDomain || null,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      csv: "",
+      contactsCount: 0,
+      companiesCount: 0,
+      hubDomain: null,
+      error: err instanceof Error ? err.message : "Network error syncing HubSpot",
+    };
+  }
+}
+
+export async function disconnectHubSpotBackend(tenantSlug: string): Promise<void> {
+  try {
+    await fetch(`${RULLER_API_BASE_URL}/api/hubspot/disconnect`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tenantSlug }),
+    });
+  } catch {
+    // Non-fatal
+  }
 }
 
 export interface TenantOnboardingState {
@@ -348,35 +479,37 @@ export async function syncOrderLifecycleEvent(params: {
   }
 
   const token = (settings.hubspotPrivateAppToken || "").trim();
-  if (settings.mode === "hubspot_deals" && token.length > 10) {
+  const useBackendHubSpot =
+    settings.mode === "hubspot_deals" &&
+    (Boolean(settings.hubspotConnected) || token.length > 10);
+
+  if (useBackendHubSpot || Boolean(settings.notificationReplyToEmail?.trim())) {
     try {
-      const stageMap: Record<string, string> = {
-        ReadyForDispatch: "appointmentscheduled",
-        Assigned: "qualifiedtobuy",
-        Accepted: "presentationscheduled",
-        PickedUp: "decisionmakerboughtin",
-        InTransit: "contractsent",
-        Delivered: "closedwon",
-        Canceled: "closedlost",
-      };
-      const response = await fetch("https://api.hubapi.com/crm/v3/objects/deals", {
+      const response = await fetch(`${RULLER_API_BASE_URL}/api/hubspot/sync-order`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          properties: {
-            dealname: `${order.orderNumber} — ${order.customerName}`,
-            amount: String(order.priceTotal.toFixed(2)),
-            dealstage: stageMap[order.status] || "appointmentscheduled",
-            pipeline: settings.hubspotPipelineId || "default",
-            description: `Event: ${event} | Pickup: ${order.pickupAddress} -> Dropoff: ${order.dropoffAddress} (${order.distanceMi} mi) | Driver: ${order.driverName || "Unassigned"}${order.pod?.recipientName ? ` | Signed by: ${order.pod.recipientName}` : ""}`,
-          },
+          event,
+          tenantSlug,
+          privateAppToken: token.length > 10 ? token : undefined,
+          replyToEmail: settings.notificationReplyToEmail?.trim() || undefined,
+          sendEmailNotification: true,
+          order,
         }),
       });
       if (response.ok) {
-        return { synced: true, target: "hubspot_direct_api" };
+        const json = (await response.json().catch(() => ({}))) as {
+          hubspot?: { synced?: boolean };
+          email?: { sent?: boolean };
+        };
+        if (json.hubspot?.synced || json.email?.sent) {
+          return {
+            synced: true,
+            target: json.hubspot?.synced ? "hubspot_oauth_backend" : "email_notification",
+          };
+        }
       }
     } catch {
       // Fall through to webhook if configured or offline
