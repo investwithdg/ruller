@@ -43,7 +43,7 @@ export default function HubSpotConnectedScreen() {
 
       setTimeout(() => {
         if (active) {
-          router.replace("/(app)/admin");
+          router.replace("/(app)/admin?tab=connect");
         }
       }, 900);
     }
@@ -91,12 +91,12 @@ export default function HubSpotConnectedScreen() {
         />
 
         <Pressable
-          onPress={() => router.replace("/(app)/admin")}
+          onPress={() => router.replace("/(app)/admin?tab=connect")}
           style={{ backgroundColor: brandConfig.theme.primary }}
           className="w-full h-11 rounded-xl items-center justify-center mt-2"
         >
           <Text className="text-xs font-bold text-white">
-            Open Integrations Hub
+            Open HubSpot Connect →
           </Text>
         </Pressable>
       </View>

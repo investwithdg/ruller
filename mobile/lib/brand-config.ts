@@ -412,8 +412,13 @@ export function buildTenantBrandConfig(input: {
   const verticalMeta = VERTICAL_TEMPLATES[input.vertical];
   const palette = verticalMeta.defaultPalette;
   const isDefaultPst = input.tenantSlug === PST_TENANT_SLUG;
+  const liveHostedBaseUrl = (
+    process.env.EXPO_PUBLIC_API_BASE_URL ||
+    "https://preferredsolutionstransport-investwithdgs-projects.vercel.app"
+  ).replace(/\/+$/, "");
+
   const defaultSiteUrl = isDefaultPst
-    ? process.env.EXPO_PUBLIC_API_BASE_URL || `https://${domain}`
+    ? liveHostedBaseUrl
     : `https://${domain}`;
 
   const matchedSwatch = BRAND_COLOR_SWATCHES.find(
@@ -434,8 +439,8 @@ export function buildTenantBrandConfig(input: {
     supportEmail: `dispatch@${domain}`,
     supportPhone: input.supportPhone || "317-555-0199",
     websiteUrl: defaultSiteUrl,
-    privacyPolicyUrl: `${defaultSiteUrl}/privacy`,
-    termsOfServiceUrl: `${defaultSiteUrl}/terms`,
+    privacyPolicyUrl: `${liveHostedBaseUrl}/privacy`,
+    termsOfServiceUrl: `${liveHostedBaseUrl}/terms`,
     hasCustomLogoAsset: isDefaultPst,
     defaultCoordinates: {
       city: input.city || "Indianapolis, IN",

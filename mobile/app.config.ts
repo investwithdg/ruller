@@ -79,9 +79,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     ios: {
       ...config.ios,
+      supportsTablet: false,
       bundleIdentifier: preset.bundleId,
       infoPlist: {
         ...config.ios?.infoPlist,
+        UIBackgroundModes: ["location"],
+        ITSAppUsesNonExemptEncryption: false,
         NSLocationWhenInUseUsageDescription: `${appDisplayName} uses your location to calculate delivery routes, assign nearby drivers, and display live order tracking.`,
         NSLocationAlwaysAndWhenInUseUsageDescription: `${appDisplayName} uses background location while drivers are on duty so dispatchers and customers receive real-time tracking updates.`,
         NSCameraUsageDescription: `${appDisplayName} uses your camera so drivers can capture Proof of Delivery photos at dropoff.`,

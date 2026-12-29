@@ -4,15 +4,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as Linking from "expo-linking";
 import { useAuth } from "../../lib/auth-context";
-import {
-  VERTICAL_TEMPLATES,
-  WHITE_LABEL_PRESETS,
-  type UserRole,
-} from "../../lib/brand-config";
+import { type UserRole } from "../../lib/brand-config";
 import { WhiteLabelModal } from "../../components/WhiteLabelModal";
+import { OnboardingWizardModal } from "../../components/OnboardingWizardModal";
 import { BrandHeader } from "../../components/BrandHeader";
 
-const ROLE_CARDS: {
+const ROLE_OPTIONS: {
   role: UserRole;
   title: string;
   subtitle: string;
@@ -20,30 +17,38 @@ const ROLE_CARDS: {
 }[] = [
   {
     role: "recipient",
-    title: "Customer App",
-    subtitle: "Upfront courier quotes, checkout & live tracking",
+    title: "Customer",
+    subtitle: "Book deliveries & live tracking",
     icon: "cube-outline",
   },
   {
-    role: "driver",
-    title: "Driver Road HUD",
-    subtitle: "Accept runs, navigate & capture proof of delivery",
-    icon: "car-sport-outline",
-  },
-  {
     role: "dispatcher",
-    title: "Dispatch Queue",
-    subtitle: "Monitor active fleet & assign closest drivers",
+    title: "Dispatch",
+    subtitle: "Assign drivers & manage queue",
     icon: "map-outline",
   },
   {
+    role: "driver",
+    title: "Driver",
+    subtitle: "Active stops & photo POD",
+    icon: "car-sport-outline",
+  },
+  {
     role: "admin",
-    title: "Business & Rates",
-    subtitle: "Net profit balances, rate simulator & white-label studio",
-    icon: "bar-chart-outline",
+    title: "Business Hub",
+    subtitle: "Profits, HubSpot & rates",
+    icon: "layers-outline",
   },
 ];
 
+/**
+ * Calm iOS-Settings Account Screen
+ *
+ * Strictly 3 quiet indented-hairline groups:
+ * 1. Workspace Role (Role Switcher + Role-Lock Mode)
+ * 2. Tools & Branding (Brand Studio, Tour & Setup, 30s Demo Run)
+ * 3. Support & Account (Call Dispatch, Legal, Sign Out, Delete Account)
+ */
 export default function ProfileScreen() {
   const {
     userEmail,
@@ -52,20 +57,17 @@ export default function ProfileScreen() {
     isRoleLocked,
     toggleRoleLock,
     startLiveRunSimulation,
-    shareCustomerBookingLink,
-    sendDriverInviteLink,
     setActiveRole,
-    applyWhiteLabelTenant,
     signOut,
     deleteOwnAccount,
   } = useAuth();
   const [whiteLabelModalOpen, setWhiteLabelModalOpen] = useState(false);
-  const verticalTemplate = VERTICAL_TEMPLATES[brandConfig.vertical];
+  const [guideModalOpen, setGuideModalOpen] = useState(false);
 
   function handleConfirmDeleteAccount() {
     Alert.alert(
       "Delete Account Permanently?",
-      "This permanently deletes your user profile and revokes access immediately. This action cannot be undone.",
+      "This permanently removes your profile and revokes access immediately. This cannot be undone.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -76,10 +78,7 @@ export default function ProfileScreen() {
             if (res.error) {
               Alert.alert("Error", res.error);
             } else {
-              Alert.alert(
-                "Account Deleted",
-                "Your account has been permanently removed."
-              );
+              Alert.alert("Account Deleted", "Your account has been removed.");
             }
           },
         },
@@ -90,268 +89,195 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView className="flex-1 bg-white" edges={["top"]}>
       <BrandHeader
-        title="Account & Settings"
-        subtitle={userEmail || `Signed in to ${brandConfig.companyName}`}
+        title="Account"
+        subtitle={userEmail || brandConfig.companyName}
       />
 
       <ScrollView
         className="flex-1 bg-white"
-        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 36 }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}
         showsVerticalScrollIndicator={false}
       >
-        {/* 1. Indented-Hairline App Experience Switcher */}
-        <View className="mt-4">
+        {/* Group 1: Active View / Role */}
+        <View className="mt-5">
           <Text className="text-xs font-bold uppercase tracking-wider text-[#71717A] mb-2">
-            Switch App Experience
+            Workspace View
           </Text>
-          <View>
-            {ROLE_CARDS.map((card, idx) => {
-              const selected = activeRole === card.role;
-              return (
-                <View key={card.role}>
-                  {idx > 0 ? (
-                    <View className="ml-[52px] h-[1px] bg-[#F4F4F5]" />
-                  ) : null}
-                  <Pressable
-                    onPress={() => setActiveRole(card.role)}
-                    className="py-3 flex-row items-center justify-between active:opacity-75"
-                  >
-                    <View className="flex-row items-center gap-3.5 flex-1 pr-2">
-                      <View
-                        style={
-                          selected
-                            ? { backgroundColor: brandConfig.theme.primary }
-                            : { backgroundColor: "#F4F4F5" }
-                        }
-                        className="w-10 h-10 rounded-2xl items-center justify-center"
-                      >
-                        <Ionicons
-                          name={card.icon}
-                          size={18}
-                          color={selected ? "#FFFFFF" : "#09090B"}
-                        />
-                      </View>
-                      <View className="flex-1">
-                        <Text className="text-[15px] font-bold text-[#09090B]">
-                          {card.title}
-                        </Text>
-                        <Text className="text-xs text-[#71717A] mt-0.5">
-                          {card.subtitle}
-                        </Text>
-                      </View>
-                    </View>
-                    <Ionicons
-                      name={selected ? "checkmark-circle" : "chevron-forward"}
-                      size={20}
-                      color={selected ? brandConfig.theme.primary : "#D4D4D8"}
-                    />
-                  </Pressable>
-                </View>
-              );
-            })}
-          </View>
-        </View>
 
-        {/* 2. Navigation Mode Switcher: Evaluation vs Production */}
-        <View className="mt-3 bg-[#F4F4F5] rounded-2xl p-4">
-          <View className="flex-row items-center justify-between mb-2">
-            <View className="flex-row items-center gap-2">
-              <View
-                style={{
-                  backgroundColor: isRoleLocked
-                    ? "#09090B"
-                    : brandConfig.theme.primary,
-                }}
-                className="w-7 h-7 rounded-xl items-center justify-center"
-              >
+          {ROLE_OPTIONS.map((item, idx) => {
+            const selected = activeRole === item.role;
+            return (
+              <View key={item.role}>
+                {idx > 0 ? (
+                  <View className="ml-[50px] h-[1px] bg-[#F4F4F5]" />
+                ) : null}
+                <Pressable
+                  onPress={() => setActiveRole(item.role)}
+                  className="py-3 flex-row items-center justify-between active:opacity-75"
+                >
+                  <View className="flex-row items-center gap-3 flex-1 pr-2">
+                    <View
+                      style={
+                        selected
+                          ? { backgroundColor: brandConfig.theme.primary }
+                          : { backgroundColor: "#F4F4F5" }
+                      }
+                      className="w-9 h-9 rounded-xl items-center justify-center"
+                    >
+                      <Ionicons
+                        name={item.icon}
+                        size={17}
+                        color={selected ? "#FFFFFF" : "#09090B"}
+                      />
+                    </View>
+                    <View className="flex-1">
+                      <Text className="text-[15px] font-semibold text-[#09090B]">
+                        {item.title}
+                      </Text>
+                      <Text className="text-xs text-[#71717A]">
+                        {item.subtitle}
+                      </Text>
+                    </View>
+                  </View>
+                  <Ionicons
+                    name={selected ? "checkmark-circle" : "chevron-forward"}
+                    size={19}
+                    color={selected ? brandConfig.theme.primary : "#D4D4D8"}
+                  />
+                </Pressable>
+              </View>
+            );
+          })}
+
+          <View className="ml-[50px] h-[1px] bg-[#F4F4F5]" />
+
+          <Pressable
+            onPress={toggleRoleLock}
+            className="py-3 flex-row items-center justify-between active:opacity-75"
+          >
+            <View className="flex-row items-center gap-3 flex-1 pr-2">
+              <View className="w-9 h-9 rounded-xl bg-[#F4F4F5] items-center justify-center">
                 <Ionicons
-                  name={isRoleLocked ? "lock-closed" : "layers-outline"}
-                  size={14}
-                  color="#FFFFFF"
+                  name={isRoleLocked ? "lock-closed-outline" : "lock-open-outline"}
+                  size={17}
+                  color="#09090B"
                 />
               </View>
-              <Text className="text-sm font-bold text-[#09090B]">
-                {isRoleLocked
-                  ? "Production Mode (Role Locked)"
-                  : "Evaluation Mode (All 5 Hats)"}
-              </Text>
-            </View>
-
-            <Pressable
-              onPress={toggleRoleLock}
-              className="bg-white px-3 py-1.5 rounded-full border border-black/10"
-            >
-              <Text className="text-xs font-bold text-[#09090B]">
-                {isRoleLocked ? "Unlock All Hats →" : "Lock to Role →"}
-              </Text>
-            </Pressable>
-          </View>
-
-          <Text className="text-xs text-[#52525B] leading-4">
-            {isRoleLocked
-              ? `Bottom navigation is strictly locked to your active role (${activeRole}). Drivers cannot see company margins or dispatch queues; customers cannot see driver cockpits.`
-              : "All 5 role tabs (Book · Dispatch · Driver · Hub · Account) are unlocked in the bottom bar for Donovan and evaluators to test all 4 hats freely."}
-          </Text>
-        </View>
-
-        {/* 3. ⚡ Live Run Simulation Demo Engine Trigger */}
-        <View className="mt-3 bg-[#09090B] rounded-2xl p-4 flex-row items-center justify-between">
-          <View className="flex-1 pr-3">
-            <View className="flex-row items-center gap-1.5 mb-1">
-              <View className="bg-amber-400 px-2 py-0.5 rounded-md">
-                <Text className="text-[10px] font-black uppercase text-black">
-                  Demo Engine
+              <View className="flex-1">
+                <Text className="text-[15px] font-semibold text-[#09090B]">
+                  {isRoleLocked ? "Production Lock: On" : "Evaluation Mode: All Tabs"}
+                </Text>
+                <Text className="text-xs text-[#71717A]">
+                  {isRoleLocked
+                    ? "Hides other roles from bottom navigation"
+                    : "Tap to lock navigation to current role"}
                 </Text>
               </View>
             </View>
-            <Text className="text-sm font-bold text-white">
-              ⚡ Run Live 30-Sec Test Simulation
+            <Text
+              style={{ color: brandConfig.theme.primary }}
+              className="text-xs font-bold"
+            >
+              {isRoleLocked ? "Unlock" : "Lock"}
             </Text>
-            <Text className="text-xs text-[#A1A1AA] mt-0.5">
-              Watch a hotshot load move across all 5 stages in real time.
-            </Text>
-          </View>
-
-          <Pressable
-            onPress={() => startLiveRunSimulation()}
-            style={{ backgroundColor: brandConfig.theme.primary }}
-            className="px-3.5 py-2.5 rounded-xl flex-row items-center gap-1.5 active:opacity-85"
-          >
-            <Ionicons name="play" size={13} color="#FFFFFF" />
-            <Text className="text-xs font-bold text-white">Start Demo</Text>
           </Pressable>
-        </View>
-
-        {/* 4. Zero-App-Download Distribution Hub */}
-        <View className="mt-3 bg-[#F4F4F5] rounded-2xl p-4 gap-2.5">
-          <Text className="text-xs font-bold uppercase tracking-wider text-[#71717A]">
-            Zero-App-Download Distribution
-          </Text>
-
-          <View className="bg-white rounded-xl p-3 flex-row items-center justify-between">
-            <View className="flex-1 pr-2">
-              <Text className="text-xs font-bold text-[#09090B]">
-                B2B Customer Web Booking Portal
-              </Text>
-              <Text className="text-[11px] text-[#71717A]">
-                {brandConfig.websiteUrl}/book/{brandConfig.tenantSlug}
-              </Text>
-            </View>
-            <Pressable
-              onPress={() => void shareCustomerBookingLink()}
-              style={{ backgroundColor: brandConfig.theme.primary }}
-              className="px-3 py-1.5 rounded-lg"
-            >
-              <Text className="text-xs font-bold text-white">Share Link</Text>
-            </Pressable>
-          </View>
-
-          <View className="bg-white rounded-xl p-3 flex-row items-center justify-between">
-            <View className="flex-1 pr-2">
-              <Text className="text-xs font-bold text-[#09090B]">
-                Driver SMS Invite Link
-              </Text>
-              <Text className="text-[11px] text-[#71717A]">
-                Pre-linked driver portal & OTP auth
-              </Text>
-            </View>
-            <Pressable
-              onPress={() =>
-                void sendDriverInviteLink("Driver", brandConfig.supportPhone)
-              }
-              className="bg-[#09090B] px-3 py-1.5 rounded-lg"
-            >
-              <Text className="text-xs font-bold text-white">Send SMS</Text>
-            </Pressable>
-          </View>
         </View>
 
         <View className="h-[1px] bg-[#F4F4F5] my-4" />
 
-        {/* 5. White-Label Tenant & Support */}
+        {/* Group 2: Tools & Branding (Progressive Disclosure) */}
         <View>
-          <View className="flex-row items-center justify-between mb-2.5">
-            <View>
-              <Text className="text-xs font-bold uppercase tracking-wider text-[#71717A]">
-                Active White-Label Tenant
-              </Text>
-              <Text className="text-[16px] font-bold text-[#09090B] mt-0.5">
-                {brandConfig.companyName}
-              </Text>
-              <Text className="text-xs text-[#71717A]">
-                {verticalTemplate.shortBadge} · {verticalTemplate.custodyBadge}
-              </Text>
-            </View>
-            <Pressable
-              onPress={() => setWhiteLabelModalOpen(true)}
-              style={{ backgroundColor: brandConfig.theme.primary }}
-              className="px-3.5 py-2 rounded-full"
-            >
-              <Text className="text-xs font-bold text-white">Brand Studio</Text>
-            </Pressable>
-          </View>
+          <Text className="text-xs font-bold uppercase tracking-wider text-[#71717A] mb-2">
+            Tools & Branding
+          </Text>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            className="mb-3"
+          <Pressable
+            onPress={() => setWhiteLabelModalOpen(true)}
+            className="py-3 flex-row items-center justify-between active:opacity-75"
           >
-            <View className="flex-row gap-2">
-              {WHITE_LABEL_PRESETS.map((preset) => {
-                const selected = preset.tenantSlug === brandConfig.tenantSlug;
-                return (
-                  <Pressable
-                    key={preset.tenantSlug}
-                    onPress={() => applyWhiteLabelTenant(preset)}
-                    style={
-                      selected
-                        ? { backgroundColor: "#09090B" }
-                        : { backgroundColor: "#F4F4F5" }
-                    }
-                    className="px-3.5 py-2 rounded-full flex-row items-center gap-2"
-                  >
-                    <View
-                      style={{ backgroundColor: preset.theme.primary }}
-                      className="w-2 h-2 rounded-full"
-                    />
-                    <Text
-                      className={`text-xs font-bold ${
-                        selected ? "text-white" : "text-[#09090B]"
-                      }`}
-                    >
-                      {preset.shortName}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+            <View className="flex-row items-center gap-3 flex-1 pr-2">
+              <View className="w-9 h-9 rounded-xl bg-[#F4F4F5] items-center justify-center">
+                <Ionicons name="color-palette-outline" size={17} color="#09090B" />
+              </View>
+              <View className="flex-1">
+                <Text className="text-[15px] font-semibold text-[#09090B]">
+                  Brand Studio
+                </Text>
+                <Text className="text-xs text-[#71717A]">
+                  Active: {brandConfig.companyName}
+                </Text>
+              </View>
             </View>
-          </ScrollView>
+            <Ionicons name="chevron-forward" size={18} color="#D4D4D8" />
+          </Pressable>
 
+          <View className="ml-[50px] h-[1px] bg-[#F4F4F5]" />
+
+          <Pressable
+            onPress={() => setGuideModalOpen(true)}
+            className="py-3 flex-row items-center justify-between active:opacity-75"
+          >
+            <View className="flex-row items-center gap-3 flex-1 pr-2">
+              <View className="w-9 h-9 rounded-xl bg-[#F4F4F5] items-center justify-center">
+                <Ionicons name="compass-outline" size={17} color="#09090B" />
+              </View>
+              <View className="flex-1">
+                <Text className="text-[15px] font-semibold text-[#09090B]">
+                  App Tour & Setup Wizard
+                </Text>
+                <Text className="text-xs text-[#71717A]">
+                  Walkthrough and 4-step fleet onboarding
+                </Text>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#D4D4D8" />
+          </Pressable>
+
+          <View className="ml-[50px] h-[1px] bg-[#F4F4F5]" />
+
+          <Pressable
+            onPress={() => startLiveRunSimulation()}
+            className="py-3 flex-row items-center justify-between active:opacity-75"
+          >
+            <View className="flex-row items-center gap-3 flex-1 pr-2">
+              <View className="w-9 h-9 rounded-xl bg-[#F4F4F5] items-center justify-center">
+                <Ionicons name="play-outline" size={17} color="#09090B" />
+              </View>
+              <View className="flex-1">
+                <Text className="text-[15px] font-semibold text-[#09090B]">
+                  Run 30-Sec Live Demo
+                </Text>
+                <Text className="text-xs text-[#71717A]">
+                  Simulate a delivery from booking to POD
+                </Text>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#D4D4D8" />
+          </Pressable>
+        </View>
+
+        <View className="h-[1px] bg-[#F4F4F5] my-4" />
+
+        {/* Group 3: Support, Legal & Account */}
+        <View>
           <Pressable
             onPress={() =>
               Linking.openURL(`tel:${brandConfig.supportPhone}`).catch(() => {})
             }
-            className="bg-[#F4F4F5] rounded-2xl p-3.5 flex-row items-center justify-between"
+            className="py-3 flex-row items-center justify-between active:opacity-75"
           >
-            <View className="flex-row items-center gap-2.5">
-              <Ionicons
-                name="call-outline"
-                size={16}
-                color={brandConfig.theme.primary}
-              />
-              <Text className="text-xs font-bold text-[#09090B]">
+            <View className="flex-row items-center gap-3">
+              <View className="w-9 h-9 rounded-xl bg-[#F4F4F5] items-center justify-center">
+                <Ionicons name="call-outline" size={17} color="#09090B" />
+              </View>
+              <Text className="text-[15px] font-semibold text-[#09090B]">
                 Dispatch Support ({brandConfig.supportPhone})
               </Text>
             </View>
-            <Ionicons name="chevron-forward" size={16} color="#A1A1AA" />
+            <Ionicons name="chevron-forward" size={18} color="#D4D4D8" />
           </Pressable>
-        </View>
 
-        <View className="h-[1px] bg-[#F4F4F5] my-4" />
-
-        {/* 3. Legal, Sign Out & Account Deletion */}
-        <View className="gap-2.5">
-          <View className="flex-row gap-2.5">
+          <View className="flex-row gap-2.5 mt-4">
             <Pressable
               onPress={() => Linking.openURL(brandConfig.privacyPolicyUrl)}
               className="flex-1 bg-[#F4F4F5] rounded-2xl py-3 items-center"
@@ -372,7 +298,7 @@ export default function ProfileScreen() {
 
           <Pressable
             onPress={signOut}
-            className="bg-[#09090B] rounded-2xl py-3.5 items-center justify-center flex-row gap-2"
+            className="bg-[#09090B] rounded-2xl py-3.5 items-center justify-center flex-row gap-2 mt-3"
           >
             <Ionicons name="log-out-outline" size={18} color="#FFFFFF" />
             <Text className="text-sm font-bold text-white">Sign Out</Text>
@@ -380,9 +306,8 @@ export default function ProfileScreen() {
 
           <Pressable
             onPress={handleConfirmDeleteAccount}
-            className="bg-[#F4F4F5] rounded-2xl py-3.5 items-center justify-center flex-row gap-2"
+            className="py-3.5 items-center justify-center mt-1"
           >
-            <Ionicons name="trash-outline" size={16} color="#E11D48" />
             <Text className="text-xs font-bold text-[#E11D48]">
               Delete Account
             </Text>
@@ -393,6 +318,10 @@ export default function ProfileScreen() {
       <WhiteLabelModal
         visible={whiteLabelModalOpen}
         onClose={() => setWhiteLabelModalOpen(false)}
+      />
+      <OnboardingWizardModal
+        visible={guideModalOpen}
+        onClose={() => setGuideModalOpen(false)}
       />
     </SafeAreaView>
   );

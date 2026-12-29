@@ -59,15 +59,12 @@ export default function CustomerScreen() {
     brandConfig,
     pricingRules,
     userEmail,
-    onboardingState,
-    updateOnboardingState,
     savedCards,
     selectedPaymentMethodId,
     addPaymentCard,
     selectPaymentMethod,
     createOrderFromQuote,
     shareOrderTrackingLink,
-    shareCustomerBookingLink,
     startLiveRunSimulation,
   } = useAuth();
 
@@ -348,32 +345,6 @@ export default function CustomerScreen() {
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
-              {!onboardingState.dismissedCustomerGuide ? (
-                <Pressable
-                  onPress={() => setStoryboardModalOpen(true)}
-                  className="bg-[#09090B] rounded-2xl px-3.5 py-2.5 mb-3 flex-row items-center justify-between"
-                >
-                  <View className="flex-row items-center gap-2 flex-1 pr-2">
-                    <Ionicons name="play-circle" size={16} color="#FFFFFF" />
-                    <Text className="text-[11px] font-bold text-white flex-1">
-                      How Rüller Works: Book → Live GPS Timeline → Signed POD
-                    </Text>
-                  </View>
-                  <View className="flex-row items-center gap-2">
-                    <Text className="text-[11px] font-bold text-white/80">
-                      Tour →
-                    </Text>
-                    <Pressable
-                      onPress={() =>
-                        updateOnboardingState({ dismissedCustomerGuide: true })
-                      }
-                    >
-                      <Ionicons name="close" size={14} color="#A1A1AA" />
-                    </Pressable>
-                  </View>
-                </Pressable>
-              ) : null}
-
               {/* Compact 1-Line Route Pill (Tap to Expand Address Editor) */}
               {!editingRoute ? (
                 <Pressable
@@ -523,25 +494,6 @@ export default function CustomerScreen() {
                   </ScrollView>
                 </View>
               )}
-
-              {/* B2B Zero-App-Download Web Booking Pill */}
-              <View className="bg-[#F4F4F5] rounded-2xl px-3.5 py-2.5 mb-3 flex-row items-center justify-between">
-                <View className="flex-1 pr-2">
-                  <Text className="text-[11px] font-bold text-[#09090B]">
-                    Corporate Web Booking Link
-                  </Text>
-                  <Text numberOfLines={1} className="text-[10px] text-[#71717A]">
-                    {brandConfig.websiteUrl}/book/{brandConfig.tenantSlug}
-                  </Text>
-                </View>
-                <Pressable
-                  onPress={() => void shareCustomerBookingLink()}
-                  style={{ backgroundColor: brandConfig.theme.primary }}
-                  className="px-2.5 py-1 rounded-full"
-                >
-                  <Text className="text-[10px] font-bold text-white">Share Link</Text>
-                </Pressable>
-              </View>
 
               {/* 3 Ultra-Clean Vehicle Rows Tailored to Active Vertical */}
               <View className="gap-2">

@@ -21,15 +21,13 @@ import {
 import { BrandHeader } from "../../components/BrandHeader";
 import { DeliveryMapCard } from "../../components/DeliveryMapCard";
 
-type DispatchFilter = "ALL" | "NEEDS_DRIVER" | "ACTIVE" | "EXCEPTIONS" | "COMPLETED";
+type DispatchFilter = "NEEDS_DRIVER" | "ACTIVE" | "COMPLETED";
 
 export default function DispatcherScreen() {
   const {
     orders,
     drivers,
     brandConfig,
-    onboardingState,
-    updateOnboardingState,
     createOrderFromQuote,
     moveOrderInQueue,
     toggleOrderPriority,
@@ -38,7 +36,6 @@ export default function DispatcherScreen() {
     reportOrderException,
     resolveOrderException,
     shareOrderTrackingLink,
-    startLiveRunSimulation,
   } = useAuth();
   const [filter, setFilter] = useState<DispatchFilter>("NEEDS_DRIVER");
   const [search, setSearch] = useState("");
@@ -73,12 +70,10 @@ export default function DispatcherScreen() {
 
   const filteredOrders = orders.filter((o) => {
     const matchesStatus =
-      filter === "ALL" ||
       (filter === "NEEDS_DRIVER" && o.status === "ReadyForDispatch") ||
       (filter === "ACTIVE" &&
-        ["Assigned", "Accepted", "PickedUp", "InTransit"].includes(o.status)) ||
-      (filter === "EXCEPTIONS" &&
-        (Boolean(o.exceptionReason) || o.status === "Canceled")) ||
+        (["Assigned", "Accepted", "PickedUp", "InTransit"].includes(o.status) ||
+          Boolean(o.exceptionReason))) ||
       (filter === "COMPLETED" && o.status === "Delivered");
 
     const q = search.trim().toLowerCase();
@@ -91,11 +86,9 @@ export default function DispatcherScreen() {
     return matchesStatus && matchesSearch;
   });
 
-  const FILTER_TABS: { id: DispatchFilter; label: string; count: number }[] = [
-    { id: "ALL", label: "All", count: orders.length },
+  const FILTER_TABS: { id: DispatchFilter; label: string; count: number; hasAlert?: boolean }[] = [
     { id: "NEEDS_DRIVER", label: "Queue", count: unassignedCount },
-    { id: "ACTIVE", label: "Active", count: inTransitCount },
-    { id: "EXCEPTIONS", label: "Alerts", count: exceptionCount },
+    { id: "ACTIVE", label: "Active", count: inTransitCount, hasAlert: exceptionCount > 0 },
     { id: "COMPLETED", label: "Done", count: completedCount },
   ];
 
@@ -165,27 +158,14 @@ export default function DispatcherScreen() {
                 {verticalMeta.shortBadge} · {unassignedCount} awaiting driver
               </Text>
             </View>
-            <View className="flex-row items-center gap-1.5">
-              <Pressable
-                onPress={() => startLiveRunSimulation()}
-                className="bg-[#F4F4F5] px-2.5 py-1.5 rounded-full flex-row items-center gap-1 active:opacity-80"
-              >
-                <Ionicons name="flash" size={12} color="#09090B" />
-                <Text className="text-[11px] font-bold text-[#09090B]">
-                  Simulate
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => setNewLoadModalOpen(true)}
-                className="bg-[#09090B] px-3 py-1.5 rounded-full flex-row items-center gap-1"
-              >
-                <Ionicons name="add" size={13} color="#FFFFFF" />
-                <Text className="text-[11px] font-bold text-white">
-                  New Load
-                </Text>
-              </Pressable>
-            </View>
+            <Pressable
+              onPress={() => setNewLoadModalOpen(true)}
+              style={{ backgroundColor: brandConfig.theme.primary }}
+              className="px-3.5 py-2 rounded-full flex-row items-center gap-1 active:opacity-85"
+            >
+              <Ionicons name="add" size={14} color="#FFFFFF" />
+              <Text className="text-xs font-bold text-white">New Load</Text>
+            </Pressable>
           </View>
 
           {/* Clean iOS Segmented Queue Control */}
@@ -241,21 +221,6 @@ export default function DispatcherScreen() {
           contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 36 }}
           showsVerticalScrollIndicator={false}
         >
-          {!onboardingState.dismissedDispatchGuide ? (
-            <View className="bg-[#F4F4F5] rounded-2xl px-3.5 py-2.5 mt-3 flex-row items-center justify-between">
-              <Text className="text-[11px] font-medium text-[#52525B] flex-1 pr-2">
-                1. New loads arrive in Queue → 2. Tap Auto-Nearest or Assign → 3. Watch live fleet pins & resolve Alerts
-              </Text>
-              <Pressable
-                onPress={() =>
-                  updateOnboardingState({ dismissedDispatchGuide: true })
-                }
-              >
-                <Ionicons name="close" size={14} color="#71717A" />
-              </Pressable>
-            </View>
-          ) : null}
-
           {/* Compact Search Pill */}
           <View className="mt-3 mb-1">
             <View className="bg-[#F4F4F5] rounded-2xl px-3.5 h-10 flex-row items-center gap-2">
@@ -375,120 +340,87 @@ export default function DispatcherScreen() {
                         </Text>
                       </View>
 
-                      <View className="flex-row items-center gap-1.5 justify-end">
-                        {/* Queue Sequence Reorder Controls (Up / Down) */}
+                      <View className="flex-row items-center gap-2 justify-end">
+                        {/* Progressive Disclosure Menu: Reorder, STAT Priority, Share Link, Auto-Nearest, Flag */}
                         <Pressable
-                          onPress={() => moveOrderInQueue(order.id, "up")}
-                          className="w-7 h-7 rounded-full bg-[#F4F4F5] items-center justify-center"
-                        >
-                          <Ionicons
-                            name="arrow-up"
-                            size={12}
-                            color="#09090B"
-                          />
-                        </Pressable>
-                        <Pressable
-                          onPress={() => moveOrderInQueue(order.id, "down")}
-                          className="w-7 h-7 rounded-full bg-[#F4F4F5] items-center justify-center"
-                        >
-                          <Ionicons
-                            name="arrow-down"
-                            size={12}
-                            color="#09090B"
-                          />
-                        </Pressable>
+                          onPress={() => {
+                            const actions: {
+                              text: string;
+                              style?: "default" | "cancel" | "destructive";
+                              onPress?: () => void;
+                            }[] = [];
 
-                        {/* 1-Tap STAT Rush Priority Toggle */}
-                        {!isDelivered ? (
-                          <Pressable
-                            onPress={() => toggleOrderPriority(order.id)}
-                            className={`px-2.5 py-1 rounded-full ${
-                              order.serviceLevel === "stat_90m"
-                                ? "bg-amber-500"
-                                : "bg-[#F4F4F5]"
-                            }`}
-                          >
-                            <Text
-                              className={`text-[10px] font-bold ${
-                                order.serviceLevel === "stat_90m"
-                                  ? "text-white"
-                                  : "text-[#09090B]"
-                              }`}
-                            >
-                              {order.serviceLevel === "stat_90m"
-                                ? "STAT"
-                                : "Std"}
-                            </Text>
-                          </Pressable>
-                        ) : null}
-
-                        <Pressable
-                          onPress={() => shareOrderTrackingLink(order)}
-                          className="w-7 h-7 rounded-full bg-[#F4F4F5] items-center justify-center"
-                        >
-                          <Ionicons
-                            name="share-outline"
-                            size={13}
-                            color="#09090B"
-                          />
-                        </Pressable>
-
-                        {!isDelivered && !order.exceptionReason ? (
-                          <Pressable
-                            onPress={() =>
-                              Alert.alert(
-                                `Flag Exception · ${order.orderNumber}`,
-                                "Select exception type:",
-                                [
-                                  {
-                                    text: "Delayed / Traffic Hold",
-                                    onPress: () =>
-                                      void reportOrderException(
-                                        order.id,
-                                        "Delayed in transit (>15m SLA risk)"
-                                      ),
-                                  },
-                                  {
-                                    text: "Pickup / Dock Issue",
-                                    onPress: () =>
-                                      void reportOrderException(
-                                        order.id,
-                                        "Dock gate access hold"
-                                      ),
-                                  },
-                                  { text: "Cancel", style: "cancel" },
-                                ]
-                              )
+                            if (needsDriver) {
+                              actions.push({
+                                text: "Auto-Assign Nearest Driver",
+                                onPress: async () => {
+                                  const matched =
+                                    await autoDispatchNearestDriver(order.id);
+                                  if (matched) {
+                                    Alert.alert(
+                                      "Auto-Dispatched",
+                                      `Assigned nearest driver ${matched.name} to ${order.orderNumber}.`
+                                    );
+                                  }
+                                },
+                              });
                             }
-                            className="w-8 h-8 rounded-full bg-[#F4F4F5] items-center justify-center"
-                          >
-                            <Ionicons
-                              name="warning-outline"
-                              size={14}
-                              color="#D97706"
-                            />
-                          </Pressable>
-                        ) : null}
 
-                        {needsDriver ? (
-                          <Pressable
-                            onPress={async () => {
-                              const matched =
-                                await autoDispatchNearestDriver(order.id);
-                              if (matched) {
-                                Alert.alert(
-                                  "Auto-Dispatched",
-                                  `Assigned nearest driver ${matched.name} to ${order.orderNumber}.`
-                                );
+                            actions.push(
+                              {
+                                text: "Share Live Tracking Link",
+                                onPress: () => shareOrderTrackingLink(order),
+                              },
+                              {
+                                text: "Move Up in Queue",
+                                onPress: () => moveOrderInQueue(order.id, "up"),
+                              },
+                              {
+                                text: "Move Down in Queue",
+                                onPress: () =>
+                                  moveOrderInQueue(order.id, "down"),
                               }
-                            }}
-                            className="px-3 py-1.5 rounded-full bg-[#09090B]"
-                          >
-                            <Text className="text-xs font-bold text-white">
-                              Auto-Nearest
-                            </Text>
-                          </Pressable>
-                        ) : null}
+                            );
+
+                            if (!isDelivered) {
+                              actions.push({
+                                text:
+                                  order.serviceLevel === "stat_90m"
+                                    ? "Set Standard Priority"
+                                    : "Mark as STAT Rush",
+                                onPress: () => toggleOrderPriority(order.id),
+                              });
+                            }
+
+                            if (!isDelivered && !order.exceptionReason) {
+                              actions.push({
+                                text: "Flag Delivery Delay / Issue",
+                                style: "destructive",
+                                onPress: () =>
+                                  void reportOrderException(
+                                    order.id,
+                                    "Delayed in transit (>15m SLA risk)"
+                                  ),
+                              });
+                            }
+
+                            actions.push({ text: "Cancel", style: "cancel" });
+
+                            Alert.alert(
+                              `${order.orderNumber} · ${order.customerName}`,
+                              `${shortPickup} → ${shortDropoff}`,
+                              actions
+                            );
+                          }}
+                          accessibilityLabel="Order actions"
+                          className="w-8 h-8 rounded-full bg-[#F4F4F5] items-center justify-center active:opacity-75"
+                        >
+                          <Ionicons
+                            name="ellipsis-horizontal"
+                            size={15}
+                            color="#09090B"
+                          />
+                        </Pressable>
 
                         {!isDelivered ? (
                           <Pressable
@@ -498,7 +430,7 @@ export default function DispatcherScreen() {
                                 ? { backgroundColor: brandConfig.theme.primary }
                                 : { backgroundColor: "#F4F4F5" }
                             }
-                            className="px-3.5 py-1.5 rounded-full"
+                            className="px-4 py-1.5 rounded-full active:opacity-85"
                           >
                             <Text
                               className={`text-xs font-bold ${
@@ -508,7 +440,16 @@ export default function DispatcherScreen() {
                               {order.driverName ? "Reassign" : "Assign"}
                             </Text>
                           </Pressable>
-                        ) : null}
+                        ) : (
+                          <Pressable
+                            onPress={() => shareOrderTrackingLink(order)}
+                            className="px-3.5 py-1.5 rounded-full bg-[#F4F4F5] active:opacity-85"
+                          >
+                            <Text className="text-xs font-bold text-[#09090B]">
+                              POD Link
+                            </Text>
+                          </Pressable>
+                        )}
                       </View>
                     </View>
                   </View>

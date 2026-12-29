@@ -129,6 +129,7 @@ export function OnboardingWizardModal({
     updatePricingRules,
     updateCrmSettings,
     updateOnboardingState,
+    importOpsDataset,
     sendDriverInviteLink,
     shareCustomerBookingLink,
     shareBetaAccessInvite,
@@ -281,6 +282,9 @@ export function OnboardingWizardModal({
       });
 
       if (pulled.ok) {
+        if (pulled.csv) {
+          await importOpsDataset("clients", pulled.csv);
+        }
         setHubspotConnected(true);
         if (pulled.hubDomain) setHubspotDomain(pulled.hubDomain);
         await updateCrmSettings({

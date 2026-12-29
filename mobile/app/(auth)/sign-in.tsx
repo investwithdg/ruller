@@ -196,34 +196,6 @@ export default function SignInScreen() {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            {/* Prominent Visual Onboarding Banner */}
-            <Pressable
-              onPress={() => setStoryboardOpen(true)}
-              className="bg-[#F4F4F5] rounded-2xl p-3.5 mb-4 flex-row items-center justify-between active:opacity-80"
-            >
-              <View className="flex-row items-center gap-3 flex-1 pr-2">
-                <View
-                  style={{ backgroundColor: brandConfig.theme.primary }}
-                  className="w-9 h-9 rounded-xl items-center justify-center"
-                >
-                  <Ionicons name="compass-outline" size={17} color="#FFFFFF" />
-                </View>
-                <View className="flex-1">
-                  <Text className="text-xs font-bold text-[#09090B]">
-                    New here? See how {brandConfig.shortName} works
-                  </Text>
-                  <Text className="text-[11px] text-[#71717A] mt-0.5">
-                    60-sec visual walkthrough: Book → Live GPS → Signed POD
-                  </Text>
-                </View>
-              </View>
-              <View className="bg-white px-2.5 py-1 rounded-full">
-                <Text className="text-[11px] font-bold text-[#09090B]">
-                  Tour →
-                </Text>
-              </View>
-            </Pressable>
-
             <Text className="text-[26px] font-bold text-[#09090B] tracking-tight leading-[32px]">
               {verticalMeta.heroHeadline}
             </Text>

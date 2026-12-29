@@ -13,7 +13,7 @@
       "backgroundColor": "#FFFFFF"
     },
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "bundleIdentifier": "com.rulleros.app",
       "buildNumber": "1",
       "infoPlist": {
@@ -22,9 +22,7 @@
         "NSCameraUsageDescription": "This dispatch app uses your camera so drivers can capture Proof of Delivery photos at dropoff.",
         "NSPhotoLibraryUsageDescription": "This dispatch app accesses your photo library so drivers can attach Proof of Delivery images to completed orders.",
         "UIBackgroundModes": [
-          "location",
-          "fetch",
-          "remote-notification"
+          "location"
         ],
         "ITSAppUsesNonExemptEncryption": false
       }

@@ -19,10 +19,7 @@ import {
 } from "../../lib/auth-context";
 import { VERTICAL_TEMPLATES } from "../../lib/brand-config";
 import { VEHICLE_CLASSES } from "../../lib/pricing-engine";
-import {
-  openTurnByTurnNavigation,
-  type NavProvider,
-} from "../../lib/location-tracker";
+import { openTurnByTurnNavigation } from "../../lib/location-tracker";
 import { SignaturePad } from "../../components/SignaturePad";
 import { BrandHeader } from "../../components/BrandHeader";
 import { DeliveryMapCard } from "../../components/DeliveryMapCard";
@@ -67,8 +64,6 @@ export default function DriverScreen() {
     isOfflineSimulated,
     networkOnline,
     offlineQueue,
-    onboardingState,
-    updateOnboardingState,
     claimOpenOrder,
     declineOpenOrder,
     advanceDeliveryStage,
@@ -164,10 +159,6 @@ export default function DriverScreen() {
     ]);
   }
 
-  function handleQuickNav(address: string, provider: NavProvider) {
-    void openTurnByTurnNavigation(address, provider);
-  }
-
   async function handleTakePhoto() {
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -253,12 +244,7 @@ export default function DriverScreen() {
           <BrandHeader
             floating
             centerElement={
-              <Pressable
-                onPress={() =>
-                  void setDriverShiftStatus(
-                    driverShiftStatus === "OnDuty" ? "Available" : "OnDuty"
-                  )
-                }
+              <View
                 style={{
                   shadowColor: "#09090B",
                   shadowOffset: { width: 0, height: 4 },
@@ -282,7 +268,7 @@ export default function DriverScreen() {
                 >
                   ${totalToday.toFixed(2)}
                 </Text>
-              </Pressable>
+              </View>
             }
           />
         }
@@ -349,27 +335,6 @@ export default function DriverScreen() {
             })}
           </View>
 
-          {/* Self-Guided Driver First-Shift Setup Card */}
-          {!onboardingState.dismissedDriverGuide ? (
-            <View className="bg-[#F4F4F5] rounded-2xl p-3 mb-3.5">
-              <View className="flex-row items-center justify-between mb-1">
-                <Text className="text-xs font-bold text-[#09090B]">
-                  Driver Quick-Start · 3 Checks Ready
-                </Text>
-                <Pressable
-                  onPress={() =>
-                    updateOnboardingState({ dismissedDriverGuide: true })
-                  }
-                >
-                  <Ionicons name="close" size={14} color="#71717A" />
-                </Pressable>
-              </View>
-              <Text className="text-[11px] text-[#52525B]">
-                ✓ Vehicle & COI Verified · ✓ Maps Ready · ✓ Tap primary button at each stop & capture photo + signature POD at dropoff.
-              </Text>
-            </View>
-          ) : null}
-
           {/* Offline-First Queue Resilience Strip */}
           {isOfflineMode || offlineQueue.length > 0 ? (
             <View className="bg-amber-50 border border-amber-200 rounded-2xl px-3.5 py-2.5 flex-row items-center justify-between mb-3.5">
@@ -431,23 +396,11 @@ export default function DriverScreen() {
               <Text className="text-[20px] font-bold text-[#09090B] tracking-tight leading-7 mt-0.5">
                 {targetAddress}
               </Text>
-              <View className="flex-row items-center justify-between mt-0.5">
-                <Text numberOfLines={1} className="text-[13px] text-[#71717A] flex-1 pr-2">
-                  {primaryOrder.customerName}
-                  {primaryOrder.poNumber ? ` · Ref: ${primaryOrder.poNumber}` : ""} ·{" "}
-                  {currentStepSpec.label}
-                </Text>
-                {activeStage !== "arrived_dropoff" ? (
-                  <Pressable onPress={() => setPodModalOrderId(primaryOrder.id)}>
-                    <Text
-                      style={{ color: brandConfig.theme.primary }}
-                      className="text-xs font-bold"
-                    >
-                      POD early →
-                    </Text>
-                  </Pressable>
-                ) : null}
-              </View>
+              <Text numberOfLines={1} className="text-[13px] text-[#71717A] mt-0.5">
+                {primaryOrder.customerName}
+                {primaryOrder.poNumber ? ` · Ref: ${primaryOrder.poNumber}` : ""} ·{" "}
+                {currentStepSpec.label}
+              </Text>
 
               {primaryOrder.specialInstructions ? (
                 <View className="bg-[#F4F4F5] rounded-xl px-3 py-2 mt-2.5 flex-row items-center gap-2">
@@ -459,16 +412,16 @@ export default function DriverScreen() {
               ) : null}
 
               {/* Single Clean Comms & Navigation Row */}
-              <View className="flex-row gap-2 mt-3.5 mb-2.5">
+              <View className="flex-row gap-2 mt-3.5 mb-3.5">
                 <Pressable
                   onPress={() =>
                     Linking.openURL(
                       `tel:${primaryOrder.customerPhone || brandConfig.supportPhone}`
                     ).catch(() => {})
                   }
-                  className="flex-1 h-11 bg-[#F4F4F5] rounded-2xl flex-row items-center justify-center gap-1.5 active:opacity-80"
+                  className="flex-1 h-12 bg-[#F4F4F5] rounded-2xl flex-row items-center justify-center gap-1.5 active:opacity-80"
                 >
-                  <Ionicons name="call-outline" size={15} color="#09090B" />
+                  <Ionicons name="call-outline" size={16} color="#09090B" />
                   <Text className="text-xs font-semibold text-[#09090B]">
                     Call
                   </Text>
@@ -480,9 +433,9 @@ export default function DriverScreen() {
                       `sms:${primaryOrder.customerPhone || brandConfig.supportPhone}`
                     ).catch(() => {})
                   }
-                  className="flex-1 h-11 bg-[#F4F4F5] rounded-2xl flex-row items-center justify-center gap-1.5 active:opacity-80"
+                  className="flex-1 h-12 bg-[#F4F4F5] rounded-2xl flex-row items-center justify-center gap-1.5 active:opacity-80"
                 >
-                  <Ionicons name="chatbubble-outline" size={15} color="#09090B" />
+                  <Ionicons name="chatbubble-outline" size={16} color="#09090B" />
                   <Text className="text-xs font-semibold text-[#09090B]">
                     Text
                   </Text>
@@ -490,33 +443,13 @@ export default function DriverScreen() {
 
                 <Pressable
                   onPress={() => promptTurnByTurn(targetAddress)}
-                  className="flex-[1.4] h-11 bg-[#09090B] rounded-2xl flex-row items-center justify-center gap-1.5 active:opacity-80"
+                  className="flex-[1.4] h-12 bg-[#09090B] rounded-2xl flex-row items-center justify-center gap-1.5 active:opacity-80"
                 >
-                  <Ionicons name="navigate" size={14} color="#FFFFFF" />
+                  <Ionicons name="navigate" size={15} color="#FFFFFF" />
                   <Text className="text-xs font-bold text-white">
                     Navigate ↗
                   </Text>
                 </Pressable>
-              </View>
-
-              {/* Compact Direct App Shortcuts */}
-              <View className="flex-row items-center justify-end gap-3 mb-3.5">
-                {(
-                  [
-                    { key: "apple", label: "Apple Maps" },
-                    { key: "google", label: "Google Maps" },
-                    { key: "waze", label: "Waze" },
-                  ] as { key: NavProvider; label: string }[]
-                ).map((nav) => (
-                  <Pressable
-                    key={nav.key}
-                    onPress={() => handleQuickNav(targetAddress, nav.key)}
-                  >
-                    <Text className="text-[11px] font-semibold text-[#71717A]">
-                      {nav.label}
-                    </Text>
-                  </Pressable>
-                ))}
               </View>
 
               {/* Single Primary Thumb Action Button (Zero Stacked Button Clutter) */}

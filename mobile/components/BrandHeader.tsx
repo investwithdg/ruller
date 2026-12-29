@@ -82,28 +82,26 @@ export function BrandHeader({
           {/* Optional Center HUD Pill */}
           {centerElement ? <View>{centerElement}</View> : null}
 
-          {/* Right Floating Controls: Custom Right Element + Storyboard / Beta Tour Pill */}
+          {/* Right Floating Controls: Quiet "?" Guide Icon (Progressive Disclosure) */}
           <View className="flex-row items-center gap-1.5">
             {rightElement ? <View>{rightElement}</View> : null}
 
             <Pressable
               onPress={() => setGuideOpen(true)}
+              accessibilityLabel="App guide and setup"
               style={{
                 shadowColor: "#09090B",
                 shadowOffset: { width: 0, height: 3 },
-                shadowOpacity: 0.12,
+                shadowOpacity: 0.1,
                 shadowRadius: 8,
               }}
-              className="flex-row items-center gap-1 bg-white/95 border border-black/5 px-3 py-1.5 rounded-full"
+              className="w-8 h-8 items-center justify-center bg-white/95 border border-black/5 rounded-full active:opacity-75"
             >
               <Ionicons
-                name="play-circle"
-                size={13}
-                color={brandConfig.theme.primary}
+                name="help"
+                size={15}
+                color="#09090B"
               />
-              <Text className="text-[11px] font-bold text-[#09090B]">
-                Tour & Setup
-              </Text>
             </Pressable>
           </View>
         </View>
@@ -164,12 +162,10 @@ export function BrandHeader({
         <View className="flex-row items-center gap-1.5">
           <Pressable
             onPress={() => setGuideOpen(true)}
-            className="flex-row items-center gap-1.5 bg-[#09090B] px-3 py-1.5 rounded-full"
+            accessibilityLabel="App guide and setup"
+            className="w-8 h-8 rounded-full bg-[#F4F4F5] items-center justify-center active:opacity-75"
           >
-            <Ionicons name="play-circle" size={13} color="#FFFFFF" />
-            <Text className="text-[11px] font-bold text-white">
-              How It Works · Setup
-            </Text>
+            <Ionicons name="help" size={15} color="#09090B" />
           </Pressable>
         </View>
       </View>
