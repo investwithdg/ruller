@@ -30,9 +30,12 @@ export async function sendBrandedOrderEmail(
     return { sent: false, provider: 'none', reason: 'Missing recipient email' };
   }
 
-  const fromAddress =
-    (process.env.RESEND_FROM_EMAIL || '').trim() ||
-    `${params.companyName} <dispatch@rulleros.com>`;
+  const configuredFrom = (process.env.RESEND_FROM_EMAIL || '').trim();
+  const fromAddress = configuredFrom
+    ? configuredFrom.includes('<')
+      ? configuredFrom
+      : `${params.companyName} <${configuredFrom}>`
+    : `${params.companyName} <onboarding@resend.dev>`;
 
   const subject =
     params.status === 'Delivered'
